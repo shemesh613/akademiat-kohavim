@@ -4526,6 +4526,7 @@ function openApprovalModal() {
       <button class="btn" onclick="closeModal()">✕</button>
     </div>
     ${list.length === 0 ? '<div style="text-align:center;padding:40px;color:var(--text-dim)">אין קניות ממתינות 🎉</div>' : ''}
+    ${window.HK ? HK.approvalHeader() : ''}
     <div>
       ${list.map(p => {
         const cls = state.classes.find(c => c.id === p.classId);
@@ -4578,6 +4579,7 @@ function approvePending(pid) {
   if (stu) {
     if (p.type === 'points') {
       awardApprovedPoints(stu, cls, p.points || 0);
+      if (p.hanukkah && window.HK) HK.onApproved(p, stu);
     }
     if (p.type === 'buy') {
       chargePoints(stu, p.price, cls);
@@ -4747,6 +4749,7 @@ function renderStudentPicker() {
 
 function enterStudentMode(sid) {
   studentSelectedId = sid;
+  studentTab = (window.HK && HK.isActive()) ? 'hanukkah' : 'shop';
   currentShopStudentSid = sid;
   claimDailyBonus(sid);
   renderStudentProfile();
@@ -4838,6 +4841,7 @@ function renderStudentProfile() {
       ${renderRankLadder(s)}
 
       <div class="modal-tabs" style="border:none;padding:0;margin-top:14px">
+        ${(window.HK && HK.isActive()) ? `<button class="modal-tab" id="stTabHk" onclick="setStudentTab('hanukkah')">🕎 חנוכה</button>` : ''}
         <button class="modal-tab" id="stTabShop" onclick="setStudentTab('shop')">🛍️ חנות</button>
         <button class="modal-tab" id="stTabBox" onclick="setStudentTab('box')">🎁 הפתעה</button>
         <button class="modal-tab" id="stTabStickers" onclick="setStudentTab('stickers')">🧩 מדבקות</button>
@@ -4859,22 +4863,24 @@ function renderStudentProfile() {
   }
   animate();
 
-  setStudentTab('shop');
+  setStudentTab(studentTab || 'shop'); /* שומרים על הטאב הנוכחי גם כשהענן מרענן */
 }
 
 let studentTab = 'shop';
 function setStudentTab(t) {
   if (t === 'home') t = 'shop'; /* משימות מהבית בוטלו */
+  if (t === 'hanukkah' && !(window.HK && HK.isActive())) t = 'shop'; /* חנוכה רק בימי החג */
   studentTab = t;
   const found = findStudent(studentSelectedId);
   if (!found) return;
   const { student: s } = found;
   const body = document.getElementById('studentBody');
-  ['stTabHome','stTabShop','stTabBox','stTabAch','stTabStickers'].forEach(id => document.getElementById(id)?.classList.remove('active'));
-  const tabId = t === 'home' ? 'stTabHome' : t === 'shop' ? 'stTabShop' : t === 'box' ? 'stTabBox' : t === 'stickers' ? 'stTabStickers' : 'stTabAch';
+  ['stTabHk','stTabHome','stTabShop','stTabBox','stTabAch','stTabStickers'].forEach(id => document.getElementById(id)?.classList.remove('active'));
+  const tabId = t === 'hanukkah' ? 'stTabHk' : t === 'home' ? 'stTabHome' : t === 'shop' ? 'stTabShop' : t === 'box' ? 'stTabBox' : t === 'stickers' ? 'stTabStickers' : 'stTabAch';
   document.getElementById(tabId)?.classList.add('active');
 
   if (t === 'stickers' && studentAnimId) { cancelAnimationFrame(studentAnimId); studentAnimId = null; }
+  if (t === 'hanukkah') { HK.render(body, s); return; }
   if (t === 'home') {
     const rubric = state.rubric || [];
     const myPending = pendingForStudent(s.id).filter(p => p.type === 'points');
@@ -5765,6 +5771,7 @@ if (window.IslandOwnership) {
 </script>
 <script src="js/class-games.js"></script>
 <script src="js/avatar-plus.js"></script>
+<script src="js/hanukkah.js"></script>
 <a class="a11y-stmt" href="accessibility.html">♿ הצהרת נגישות</a>
 <script id="a11y-base-v1-js">
 /* accessibility layer: keyboard + screen-reader names for clickable non-button elements */
