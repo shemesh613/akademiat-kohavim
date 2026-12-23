@@ -1107,6 +1107,7 @@ input[type=text]:focus { border-color: var(--neon-cyan); }
 </style>
 <link rel="stylesheet" href="css/shop-plus.css">
 <link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/space.css?v=5">
 <style id="a11y-base-v1">
 :focus-visible{outline:3px solid #ffb300!important;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
@@ -1135,12 +1136,14 @@ input[type=text]:focus { border-color: var(--neon-cyan); }
 
 <div class="class-bar" id="classBar" style="display:none"></div>
 <div class="class-score" id="classScore" style="display:none"></div>
+<div id="spaceHome" style="display:none"></div>
 <div class="island-map" id="islandMap" style="display:none"></div>
 
 <div class="classroom" id="classroom"></div>
 
 <div class="footer-actions">
   <button class="btn btn-primary" style="font-size:1.15em" onclick="openClassIsland()">🏝️ האי של הכיתה</button>
+  <button class="btn btn-primary" id="spaceFooterBtn" style="font-size:1.15em;display:none" onclick="Space.open()">🚀 מסע החלל</button>
   <button class="btn btn-primary" style="font-size:1.15em" onclick="openClassGame()">🎮 משחק הצהריים</button>
   <button class="btn btn-warning" onclick="openLeaderboard()">🏆 לוח שיא</button>
   <button class="btn" onclick="resetWeek()">🔄 איפוס שבועי</button>
@@ -3499,6 +3502,7 @@ function doResetClass(cls) {
   cls.classPoints = 0;
   cls.classWeeklyPoints = 0;
   cls.island = { coins: 0, spent: 0, regions: ['beach'], items: [], level: 1, history: [], _rem: 0, u: 'p' };
+  delete cls.space;
   try { if (window.AK && AK.ensureKlass) AK.ensureKlass(cls); } catch (e) {}
   try { if (window.Island && typeof Island.close === 'function') Island.close(); } catch (e) {}
   save();
@@ -3590,6 +3594,11 @@ function renderIslandMap() {
   const cls = getActiveClass();
   if (APP_MODE === 'student' || !cls) { el.style.display = 'none'; return; }
   try { if (window.AK && AK.ensureKlass) AK.ensureKlass(cls); } catch (e) {}
+  /* אחרי 8 איים: מסע החלל. ברגע שהמריאו הוא מחליף את מפת האיים על הלוח
+     (האי עצמו נשאר נגיש מהכפתור למטה ומתוך החללית). */
+  try {
+    if (window.Space && Space.renderHome(cls) && Space.launched(cls)) { el.style.display = 'none'; return; }
+  } catch (e) { console.error(e); }
   const isl = cls.island || { coins: 0, spent: 0, regions: ['beach'] };
   const owned = Array.isArray(isl.regions) ? isl.regions : ['beach'];
   const total = (isl.coins || 0) + (isl.spent || 0);   // נקודות שנצברו אי־פעם
@@ -4701,6 +4710,8 @@ function renderStudentApp() {
   if (cbar) cbar.style.display = 'none';
   const imap = document.getElementById('islandMap');
   if (imap) imap.style.display = 'none';
+  const shome = document.getElementById('spaceHome');
+  if (shome) shome.style.display = 'none';
   const cscore = document.getElementById('classScore');
   if (cscore) cscore.style.display = 'none';
   document.querySelector('header > .btn').style.display = 'none';
@@ -4847,6 +4858,7 @@ function renderStudentProfile() {
         <button class="modal-tab" id="stTabStickers" onclick="setStudentTab('stickers')">🧩 מדבקות</button>
         <button class="modal-tab" id="stTabAch" onclick="setStudentTab('ach')">🏆 הישגים</button>
         <button class="modal-tab" onclick="openClassIsland()">🏝️ האי שלנו</button>
+        ${(window.Space && Space.launched(cls)) ? `<button class="modal-tab" onclick="Space.open()">🚀 החלל שלנו</button>` : ''}
       </div>
       <div id="studentBody"></div>
     </div>
@@ -5772,6 +5784,9 @@ if (window.IslandOwnership) {
 <script src="js/class-games.js"></script>
 <script src="js/avatar-plus.js"></script>
 <script src="js/hanukkah.js"></script>
+<script src="js/space-fx.js?v=5"></script>
+<script src="js/space-content.js?v=5"></script>
+<script src="js/space-world.js?v=5"></script>
 <a class="a11y-stmt" href="accessibility.html">♿ הצהרת נגישות</a>
 <script id="a11y-base-v1-js">
 /* accessibility layer: keyboard + screen-reader names for clickable non-button elements */
