@@ -130,6 +130,7 @@ function act(a, v) {
   else if (a === 'move') { S.move = S.tip; S.tip = null; S.sel = null; face(); ui(); }
   else if (a === 'back') giveBack();
   else if (a === 'launch') launch();
+  else if (a.slice(0, 2) === 'tm') timerAct(a, v);
   else if (a === 'okstage') { $('stage').innerHTML = ''; }
 }
 function cancel() { S.sel = S.move = S.tip = null; ui(); }
@@ -322,17 +323,48 @@ function ui() {
 function stage(html) { $('stage').innerHTML = html; }
 function preLaunch(k) {
   var n = (k.island.items || []).length;
+  if (waiting(k)) return stage('<div class="sp-card side"><h2>החללית מתדלקת.<br>ממריאים בעוד</h2><div class="sp-clock" dir="ltr">' + clock(k) + '</div>' +
+    (teacher() ? '<div class="sp-timer"><button data-a="tmadd" data-v="-5">5 דקות פחות</button><button data-a="tmadd" data-v="5">עוד 5 דקות</button><button data-a="tmstop">ביטול הטיימר</button></div>' : '<p>ההמראה תהיה בכיתה, ביחד עם המורה.</p>') + '</div>');
   stage('<div class="sp-card side"><h2>סיימתם את האיים.<br>עכשיו ממריאים לחלל!</h2><p>פתחתם את כל 8 האיים ובניתם ' + fmt(n) + ' מבנים. האי נשאר שלכם, ואפשר לחזור אליו תמיד.</p>' +
     '<p class="sp-carry"><b>' + fmt(k.island.coins) + '</b> נקודות עולות איתכם לחללית</p>' +
-    (teacher() ? '<button class="sp-go" data-a="launch">ממריאים!</button>' : '<p>ההמראה תהיה בכיתה, ביחד עם המורה.</p>') + '</div>');
+    (teacher() ? '<button class="sp-go" data-a="launch">ממריאים!</button><div class="sp-timer"><button data-a="tmset" data-v="-5" aria-label="פחות 5 דקות">−</button><button class="main" data-a="tmstart">להפעיל טיימר של <b>' + S.mins + '</b> דקות</button><button data-a="tmset" data-v="5" aria-label="עוד 5 דקות">+</button></div>' : '<p>ההמראה תהיה בכיתה, ביחד עם המורה.</p>') + '</div>');
 }
+
+/* ---------- טיימר להמראה: עד שהוא נגמר אי אפשר להמריא. שעת הסיום נשמרת בכיתה, אז רענון לא מאפס אותו ---------- */
+S.mins = 60;
+function waiting(k) { return !!(k && !k.space && k.spaceAt > Date.now()); }
+function clock(k) { var s = Math.max(0, Math.ceil((k.spaceAt - Date.now()) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, z = function (n) { return (n < 10 ? '0' : '') + n; }; return (h ? h + ':' : '') + z(m) + ':' + z(s % 60); }
+function timerAct(a, v) {
+  var k = klass(); if (!teacher() || !k || k.space) return;
+  if (a === 'tmset') { S.mins = clamp(S.mins + +v, 5, 180); return preLaunch(k); }
+  if (a === 'tmstart') k.spaceAt = Date.now() + S.mins * 60000;
+  if (a === 'tmadd') { if (!waiting(k)) return; k.spaceAt = Math.max(Date.now() + 1000, k.spaceAt + v * 60000); }
+  if (a === 'tmstop') { /* לחיצה כפולה, שלא יתבטל בטעות באמצע השיעור */
+    if (Date.now() - (S.sure || 0) > 4000) { S.sure = Date.now(); var b = S.root.querySelector('[data-a=tmstop]'); if (b) b.textContent = 'בטוח? ללחוץ שוב'; setTimeout(function () { if (b) b.textContent = 'ביטול הטיימר'; }, 4000); return; }
+    S.sure = 0; delete k.spaceAt;
+  }
+  AK.playSound('coin'); AK.save(); pulse();
+}
+function pulse() {
+  var k = klass(); if (!k) return;
+  var w = waiting(k), key = k.id + '|' + (k.spaceAt || 0) + '|' + w, inside = S.raf && S.root.classList.contains('prelaunch') && !S.busy && !S.lift;
+  if (key !== S.tkey) {
+    var done = S.tkey === k.id + '|' + k.spaceAt + '|true' && !w && !k.space; S.tkey = key;
+    if (ready(k) && !k.space) { if (typeof renderIslandMap === 'function') renderIslandMap(); if (inside) preLaunch(k); }
+    if (done) { AK.playSound('rankup'); AK.burstConfetti(innerWidth / 2, innerHeight / 3, 70); }
+  }
+  if (!w) return;
+  var c = clock(k), left = Math.ceil((k.spaceAt - Date.now()) / 1000), all = document.querySelectorAll('.sp-clock');
+  for (var i = 0; i < all.length; i++) if (all[i].textContent !== c) { all[i].textContent = c; all[i].classList.toggle('last', left <= 10); if (!i && left <= 10) AK.playSound('coin'); }
+}
+setInterval(pulse, 250);
 function launch() {
-  var k = klass(); if (!teacher() || !k || k.space || S.busy) return; S.busy = true;
+  var k = klass(); if (!teacher() || !k || k.space || S.busy || waiting(k)) return; S.busy = true;
   var n = 3; (function tick() { if (!S.raf) return void (S.busy = false); if (n) { stage('<div class="sp-count">' + n + '</div>'); AK.playSound('coin'); n--; return setTimeout(tick, 850); } fire(); })();
   function fire() {
     stage('');
     k = klass(); /* הענן אולי החליף את האובייקט בזמן הספירה */
-    if (k && !k.space) { k.space = { v: 1, base: total(k), t: Date.now(), seen: 1, items: [] }; log(k, '🚀 הכיתה המריאה לחלל!'); AK.save(); }
+    if (k && !k.space) { k.space = { v: 1, base: total(k), t: Date.now(), seen: 1, items: [] }; delete k.spaceAt; log(k, '🚀 הכיתה המריאה לחלל!'); AK.save(); }
     AK.playSound('rankup'); S.lift = { t: 0 };
   }
 }
@@ -421,10 +453,10 @@ function renderHome(k) {
   var fb = document.getElementById('spaceFooterBtn'); if (fb) fb.style.display = ready(k) ? '' : 'none';
   if (!ready(k)) { el.style.display = 'none'; return false; }
   var go_ = launched(k), pr = progress(k), nx = -1; PL.forEach(function (q, i) { if (nx < 0 && !isOpen(k, i)) nx = i; });
-  var html = '<div class="sh-txt"><h2>' + (go_ ? 'מסע החלל' : 'האיים הושלמו. מוכנים להמריא?') + '</h2><p><b>' + fmt(k.island.coins) + '</b> נקודות לבנייה' + (go_ ? ' · ' + items(k).length + ' מבנים בחלל' : ' עולות איתכם לחלל') + '</p>' +
-    '<button onclick="Space.open()">' + (go_ ? 'לחללית' : 'להמראה') + '</button></div><ol class="sh-row">' +
+  var html = '<div class="sh-txt"><h2>' + (go_ ? 'מסע החלל' : waiting(k) ? 'ממריאים לחלל בעוד' : k.spaceAt ? 'הגיע הזמן להמריא!' : 'האיים הושלמו. מוכנים להמריא?') + '</h2>' + (waiting(k) ? '<div class="sp-clock" dir="ltr"></div>' : '') + '<p><b>' + fmt(k.island.coins) + '</b> נקודות לבנייה' + (go_ ? ' · ' + items(k).length + ' מבנים בחלל' : ' עולות איתכם לחלל') + '</p>' +
+    '<button onclick="Space.open()">' + (go_ ? 'לחללית' : waiting(k) ? 'לראות את החללית' : 'להמראה') + '</button></div><ol class="sh-row">' +
     PL.map(function (p, i) { var o = go_ && isOpen(k, i); return '<li class="' + (o ? 'open' : i === nx ? 'next' : 'lock') + '"><img alt="" src="' + thumb('p' + i) + '"><b>' + p.name + '</b><span>' + (o ? 'פתוח' : go_ ? 'עוד ' + fmt(p.need - pr) : i ? fmt(p.need) + ' נק׳' : 'התחנה הראשונה') + '</span></li>'; }).join('') + '</ol>';
-  if (el._h !== html) el.innerHTML = el._h = html; el.style.display = ''; return true;
+  if (el._h !== html) { el.innerHTML = el._h = html; var ck = el.querySelector('.sp-clock'); if (ck) ck.textContent = clock(k); } el.style.display = ''; return true;
 }
 
 /* שער גם מתוך האי: מי שסיים את כל האיים רואה שם כפתור המראה */

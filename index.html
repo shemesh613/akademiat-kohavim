@@ -1107,7 +1107,7 @@ input[type=text]:focus { border-color: var(--neon-cyan); }
 </style>
 <link rel="stylesheet" href="css/shop-plus.css">
 <link rel="stylesheet" href="css/theme.css">
-<link rel="stylesheet" href="css/space.css?v=5">
+<link rel="stylesheet" href="css/space.css?v=6">
 <style id="a11y-base-v1">
 :focus-visible{outline:3px solid #ffb300!important;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
@@ -3502,7 +3502,7 @@ function doResetClass(cls) {
   cls.classPoints = 0;
   cls.classWeeklyPoints = 0;
   cls.island = { coins: 0, spent: 0, regions: ['beach'], items: [], level: 1, history: [], _rem: 0, u: 'p' };
-  delete cls.space;
+  delete cls.space; delete cls.spaceAt;
   try { if (window.AK && AK.ensureKlass) AK.ensureKlass(cls); } catch (e) {}
   try { if (window.Island && typeof Island.close === 'function') Island.close(); } catch (e) {}
   save();
@@ -5784,9 +5784,9 @@ if (window.IslandOwnership) {
 <script src="js/class-games.js"></script>
 <script src="js/avatar-plus.js"></script>
 <script src="js/hanukkah.js"></script>
-<script src="js/space-fx.js?v=5"></script>
-<script src="js/space-content.js?v=5"></script>
-<script src="js/space-world.js?v=5"></script>
+<script src="js/space-fx.js?v=6"></script>
+<script src="js/space-content.js?v=6"></script>
+<script src="js/space-world.js?v=6"></script>
 <a class="a11y-stmt" href="accessibility.html">♿ הצהרת נגישות</a>
 <script id="a11y-base-v1-js">
 /* accessibility layer: keyboard + screen-reader names for clickable non-button elements */

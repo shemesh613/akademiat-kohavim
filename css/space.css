@@ -112,3 +112,10 @@
 @keyframes spWarm{to{opacity:.45}}
 #spaceRoot{background:radial-gradient(circle at 50% 120%,#3c2f7a,#0b0d2a 70%)}
 @media(max-height:680px) and (min-width:801px){.sp-hint{left:auto;right:26px;transform:none;bottom:160px;max-width:23vw;flex-wrap:wrap;white-space:normal;gap:8px;justify-content:flex-start}#spaceRoot .sp-hint button{margin-inline-start:0;margin-inline-end:8px}}
+.sp-clock{font-family:Fredoka,Heebo,sans-serif;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.sp-card .sp-clock{font-size:clamp(84px,11vw,150px);color:var(--red);margin:6px 0 14px}
+#spaceHome .sp-clock{font-size:62px;color:#ffc83d;margin:4px 0}
+.sp-clock.last{animation:spLast 1s ease-out infinite}@keyframes spLast{0%{transform:scale(1.18)}60%{transform:none}}
+.sp-timer{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px}
+#spaceRoot .sp-timer button{min-height:46px;min-width:46px;padding:0 16px;border-radius:14px;background:#e9e2cf;color:var(--ink);font-size:18px;font-weight:600}
+#spaceRoot .sp-timer button:hover{background:#ddd3b8}
