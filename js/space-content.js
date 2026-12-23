@@ -376,9 +376,49 @@ var SAY = {
 var INDEX = {};
 PLANETS.forEach(function (p, pi) { p.items.forEach(function (it, i) { it.cost = Math.round(PRICES[i] * (1 + pi * .1) / 50) * 50; it.p = p.id; it.say = SAY[it.id] || ''; INDEX[it.id] = it; }); });
 
+/* ---------- דמויות מבלנדר: models/<id>.bin ----------
+   נטענות רק כשצריך (כ-70KB לדמות). עד שנטענו, או אם הטעינה נכשלה, מוצג הדגם הפשוט מ-BUILD.
+   כל חלק = ציור אחד, והגאומטריה משותפת לכל העותקים. */
+var TOYS = 'spacedog astronaut'.split(' ');
+var TOY = {}, WAIT = {}, TRY = {}, TMAT = null, GLASS = null;
+function toyMats() {
+  mats(); if (TMAT) return;
+  TMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMap: FX.env, envMapIntensity: .36 });
+  TMAT.onBeforeCompile = function (s) { /* rf: חספוס לכל קודקוד, 1 = זוהר. הצבע שמור כשורש */
+    s.vertexShader = 'attribute float rf;varying float vR;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=rf;');
+    s.fragmentShader = 'varying float vR;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor*vColor;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=min(1.,vR*1.275);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=step(.97,vR)*vColor*vColor*1.3;');
+  };
+  GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe4ff, roughness: .05, envMap: FX.env, envMapIntensity: .8, transparent: true, opacity: .16, depthWrite: false });
+  /* זכוכית: שקופה מלפנים, נראית רק בשוליים, כדי לא לעמעם את הפנים */
+  GLASS.onBeforeCompile = function (s) { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nfloat fz=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));gl_FragColor.a=.03+.6*fz*fz*fz+.5*smoothstep(1.,2.2,dot(reflectedLight.directSpecular,vec3(1.)));'); };
+}
+function parseToy(buf) {
+  var n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n;
+  return head.map(function (h) {
+    var g = new THREE.BufferGeometry(), src = new Int16Array(buf, o, h.v * 3), pos = new Float32Array(h.v * 3), k = h.s / 32767; for (var i = 0; i < pos.length; i++) pos[i] = src[i] * k; o += h.v * 6;
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, o, h.i), 1)); o += h.i * 2; g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var c = new THREE.InterleavedBuffer(new Uint8Array(buf, o, h.v * 4), 4); o += h.v * 4; g.setAttribute('color', new THREE.InterleavedBufferAttribute(c, 3, 0, true)); g.setAttribute('rf', new THREE.InterleavedBufferAttribute(c, 1, 3, true));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, o, h.v * 3), 3, true)); o += h.v * 3; o += (4 - o % 4) % 4; g.computeBoundingSphere();
+    g.userData.shared = 1; return { h: h, g: g };
+  });
+}
+function loadToy(id) {
+  if (TOYS.indexOf(id) < 0) return Promise.resolve(false);
+  return WAIT[id] || (WAIT[id] = fetch('models/' + id + '.bin?v=1').then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(function (b) { TOY[id] = parseToy(b); return true; }).catch(function (e) { console.warn('model', id, e); TRY[id] = (TRY[id] || 0) + 1; if (TRY[id] < 4) return new Promise(function (ok) { setTimeout(function () { WAIT[id] = null; loadToy(id).then(ok); }, 1500 * TRY[id]); }); return false; }));
+}
+function buildToy(id) {
+  toyMats(); var g = new THREE.Group(), by = {}; g.userData.toy = 1;
+  TOY[id].forEach(function (p) {
+    var h = p.h, q = by[h.n]; if (!q) { q = by[h.n] = new THREE.Group(); q.position.fromArray(h.p); if (h.a) { q.userData.anim = h.a; q.userData.y0 = h.p[1]; } g.add(q); }
+    var m = new THREE.Mesh(p.g, h.g ? GLASS : TMAT); m.castShadow = m.receiveShadow = !h.g; if (h.g) m.renderOrder = 5; q.add(m);
+  });
+  return g;
+}
+
 window.SpaceContent = {
+  load: loadToy, loaded: function (id) { return !!TOY[id]; }, TOYS: TOYS,
   PLANETS: PLANETS, item: function (id) { return INDEX[id] || null; }, Model: Model, lin: lin,
-  build: function (id) { var m = new Model(); (BUILD[id] || BUILD.crystals)(m); return m.build(); },
+  build: function (id) { if (TOY[id]) return buildToy(id); var m = new Model(); (BUILD[id] || BUILD.crystals)(m); return m.build(); },
   has: function (id) { return !!BUILD[id]; },
   rocket: function () { var m = new Model(); rocket(m, 0, 0); m.sub(0, -.12, 0, { flame: 1 }).k(.2, .7, '#ffb02e*', 0, -.7, 0, [PI, 0, 0]).k(.1, .42, '#fff3b8*', 0, -.42, 0, [PI, 0, 0]); return m.build(); }
 };

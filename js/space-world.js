@@ -164,15 +164,32 @@ function scene() {
 function halo() { if (S.ht) return S.ht; var c = document.createElement('canvas'); c.width = c.height = 256; var x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 62, 128, 128, 128); g.addColorStop(0, 'rgba(255,200,90,.6)'); g.addColorStop(.3, 'rgba(255,190,80,.2)'); g.addColorStop(1, 'rgba(255,205,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); return S.ht = new THREE.CanvasTexture(c); }
 function size() { if (!S.ren || !S.raf) return; var w = innerWidth, h = innerHeight; FX.size(w, h); S.cam.aspect = w / h; S.cam.updateProjectionMatrix(); }
 
+var UPY = new THREE.Vector3(0, 1, 0);
+/* דמויות נשענות קצת אחורה, כדי שהכיתה תראה פנים ולא ראש מלמעלה */
+function lean(o, i, slot, id) {
+  standOn(o, i, DIRS[slot]); if (SC.TOYS.indexOf(id) < 0) return; var d = DIRS[slot], ax = new THREE.Vector3().crossVectors(d, UPY); if (ax.lengthSq() < 1e-4) return;
+  o.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ax.normalize(), Math.min(.95, d.angleTo(UPY) * .62))); o.position.addScaledVector(d, .1);
+}
+function trash(o) { o.traverse(function (q) { if (q.geometry && !q.geometry.userData.shared) q.geometry.dispose(); }); }
+/* טוענים את הדמויות של הכוכב שנמצאים בו ואת מה שכבר נבנה; כשדמות מגיעה היא מחליפה את הדגם הפשוט */
+function loadToys() {
+  var k = klass(); if (!k) return Promise.resolve(); var here = PL[S.cur].items.map(function (x) { return x.id; });
+  var first = Promise.all(here.map(want1)); first.then(function () { items(k).forEach(function (x) { want1(x.id); }); }); return first;
+}
+function want1(id) {
+  if (SC.loaded(id)) return Promise.resolve(); return SC.load(id).then(function (ok) {
+    if (ok) S.planets.forEach(function (P) { P.items.children.forEach(function (o) { var u = o.userData, b; if (u.key.split('|')[1] !== id || u.body.userData.toy) return; b = SC.build(id); b.position.copy(u.body.position); b.rotation.copy(u.body.rotation); o.remove(u.body); trash(u.body); o.add(b); u.body = b; }); });
+  });
+}
 function syncItems(i, k, dropNew) {
   var P = S.planets[i], list = onPlanet(k, PL[i].id), sig = k.id + list.map(function (x) { return x.id + x.s; }).join();
   P.halo.visible = kinds(k, i) === 8;
   if (P.sig === sig) return;
   var want = {}; list.forEach(function (x) { want[k.id + '|' + x.id + '|' + x.s] = x; });
-  P.items.children.slice().forEach(function (o) { if (!want[o.userData.key]) { P.items.remove(o); o.traverse(function (q) { if (q.geometry) q.geometry.dispose(); }); } else delete want[o.userData.key]; });
+  P.items.children.slice().forEach(function (o) { if (!want[o.userData.key]) { P.items.remove(o); trash(o); } else delete want[o.userData.key]; });
   Object.keys(want).forEach(function (key) {
     var x = want[key], o = new THREE.Group(), body = SC.build(x.id); if (!DIRS[x.s]) return;
-    o.add(body); o.userData = { key: key, slot: x.s, body: body, seed: hash(x.s, i, 4) * 6 }; standOn(o, i, DIRS[x.s]); o.scale.setScalar(BIG); P.items.add(o);
+    o.add(body); o.userData = { key: key, slot: x.s, body: body, seed: hash(x.s, i, 4) * 6 }; lean(o, i, x.s, x.id); o.scale.setScalar(BIG); P.items.add(o);
     if (dropNew) drop(o);
   });
   P.sig = sig;
@@ -250,14 +267,14 @@ function giveBack() {
   k.space.items.splice(k.space.items.indexOf(x), 1); var c = Math.min(x.c || 0, k.island.spent || 0); k.island.coins += c; k.island.spent -= c;
   log(k, '↩️ הוחזר ' + ((SC.item(x.id) || {}).n || '')); AK.playSound('coin'); AK.save(); refresh(false); hint('חזרו לקופה ' + fmt(c) + ' נקודות');
 }
-function refresh(dropNew) { var k = klass(); if (!k) return; PL.forEach(function (p, i) { syncItems(i, k, dropNew && i === S.cur); }); S.sig = signature(k); ui(); }
+function refresh(dropNew) { var k = klass(); if (!k) return; loadToys(); PL.forEach(function (p, i) { syncItems(i, k, dropNew && i === S.cur); }); S.sig = signature(k); ui(); }
 function signature(k) { return k.id + k.island.coins + '/' + k.island.spent + JSON.stringify(k.space || 0); }
 
 /* ---------- ניווט ---------- */
 function go(i, force) {
   i = clamp(i, 0, PL.length - 1); if (i === S.cur && !force) return;
   if (i !== S.cur && !calm) { var a = S.rocket.position.clone(), b = pos(i); S.fly = { t: 0, a: a, b: b, c: a.clone().add(b).multiplyScalar(.5).add(new THREE.Vector3(0, 7, 9)) }; }
-  S.map = false; S.cur = i; S.sel = S.move = S.tip = null; S.yaw = S.yawT = 0; S.pitchT = PITCH; ui();
+  S.map = false; S.cur = i; S.sel = S.move = S.tip = null; S.yaw = S.yawT = 0; S.pitchT = PITCH; ui(); loadToys();
 }
 var skyId = '';
 function sky(p, map) { var id = map ? 'map' : p.id; if (skyId === id) return; var first = !skyId; skyId = id; if (map) FX.skyTo('#0b0d2a', '#3c2f7a', '#5a86ff', first); else FX.skyTo(p.sky[0], p.sky[1], p.air, first); S.root.style.setProperty('--air', p.air); }
@@ -269,11 +286,11 @@ function shot(key, make, dist, high) {
   if (THUMB[key]) return THUMB[key];
   try {
     var o = make(), b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), rad = dist || Math.max(z.x * 1.05, z.y, z.z) * 2.35;
-    if (dist) c.set(0, 0, 0); THUMB[key] = FX.shot(o, new THREE.Vector3(c.x + rad * .32, c.y + rad * (high || .3), c.z + rad * .92), c); o.traverse(function (q) { if (q.geometry) q.geometry.dispose(); });
+    if (dist) c.set(0, 0, 0); THUMB[key] = FX.shot(o, new THREE.Vector3(c.x + rad * .32, c.y + rad * (high || .3), c.z + rad * .92), c); trash(o);
   } catch (e) { console.warn('[Space] thumb', e); return ''; }
   return THUMB[key];
 }
-function thumb(key) { return 'img/space/' + key + '.webp'; }
+function thumb(key) { return 'img/space/' + key + '.webp?v=2'; }
 function itemShot(id) { return shot('i' + id, function () { return SC.build(id); }); }
 function planetShot(i) { return shot('p' + i, function () { var g = new THREE.Group(); g.add(planetMesh(i, 26), planetExtras(i), FX.life(i, PL[i], surf, ground, [], SC, .7)); if (PL[i].ring) g.add(planetRing(i)); return g; }, PL[i].ring ? 42 : 28, .3); }
 
